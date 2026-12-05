@@ -8,9 +8,14 @@ interface Experience {
 }
 
 interface Project {
-  image: string;
+  slug: string;
   name: string;
+  summary: string;
   description: string;
+  highlights: string[];
   tech: string[];
-  href: string;
+  image: { src: string; alt: string; width: number; height: number };
+  live?: string;
+  source?: string;
+  featured?: boolean;
 }

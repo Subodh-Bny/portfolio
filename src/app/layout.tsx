@@ -1,44 +1,61 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque } from "next/font/google";
+import { ViewTransitions } from "next-view-transitions";
 import "./globals.css";
-import NavLinks from "../components/NavLinks";
-import { Poppins } from "next/font/google";
-// import HomeAnimatedDivs from "./components/HomeAnimateDivs";
-import MouseFollow from "../components/MouseFollow";
-import TopBar from "../components/Topbar";
-import { ThemeProvider } from "@/components/theme-provider";
+import Header from "@/components/site/Header";
+import Footer from "@/components/site/Footer";
+import Cursor from "@/components/site/Cursor";
+import Toaster from "@/components/site/Toaster";
+import SmoothScroll from "@/components/site/SmoothScroll";
+import { themeInitScript } from "@/lib/theme";
+import { site } from "@/lib/site";
 
-const poppins = Poppins({
-  weight: ["300", "400", "500", "600"],
+const sans = Bricolage_Grotesque({
   subsets: ["latin"],
-  variable: "--font-poppins",
+  display: "swap",
+  variable: "--font-sans",
 });
 
 export const metadata: Metadata = {
-  title: "Subodh Adhikari",
-  description: "Personal portfolio",
+  metadataBase: new URL(site.url),
+  title: { default: `${site.name} · ${site.role}`, template: `%s · ${site.name}` },
+  description: site.description,
+  authors: [{ name: site.name }],
+  openGraph: { title: site.name, description: site.description, type: "website", siteName: site.name },
+  twitter: { card: "summary_large_image" },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4f6f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b1220" },
+  ],
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body
-        className={` ${poppins.variable} antialiased   font-[family-name:var(--font-poppins)] overflow-x-hidden`}
-      >
-        <ThemeProvider attribute="class" defaultTheme="dark">
-          <MouseFollow />
-          <main className="container relative mx-auto py-8 md:py-9 h-screen">
-            {/* <HomeAnimatedDivs /> */}
-            <TopBar />
-            {/* <SocialLinks /> */}
-            {children}
-            <NavLinks />
-          </main>
-        </ThemeProvider>
+    <ViewTransitions>
+    <html lang="en" className={sans.variable} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="flex min-h-dvh flex-col overflow-x-hidden">
+        <a
+          href="#content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-on"
+        >
+          Skip to content
+        </a>
+        <Header />
+        <main id="content" className="flex-1">
+          {children}
+        </main>
+        <Footer />
+        <Cursor />
+        <Toaster />
+        <SmoothScroll />
       </body>
     </html>
+    </ViewTransitions>
   );
 }

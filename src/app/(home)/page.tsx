@@ -1,73 +1,56 @@
-"use client";
-import React, { useRef } from "react";
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
+import { Link } from "next-view-transitions";
+import { ArrowUpRight } from "lucide-react";
+import HeroWeb from "@/components/home/HeroWeb";
+import SelectedWork from "@/components/home/SelectedWork";
+import NowAndToolkit from "@/components/home/NowAndToolkit";
+
+const delay = (i: number) => ({ "--i": i }) as React.CSSProperties;
 
 export default function Home() {
-  const nameRef = useRef(null);
-  const subheadingsRef = useRef<HTMLDivElement>(null);
-  const paragraphRef = useRef<HTMLDivElement>(null);
-
-  useGSAP(() => {
-    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-
-    if (nameRef.current && subheadingsRef.current) {
-      tl.from(nameRef.current, {
-        y: 50,
-        opacity: 0,
-        duration: 1,
-      })
-        .from(
-          Array.from(subheadingsRef.current.children),
-          {
-            y: 20,
-            opacity: 0,
-            stagger: 0.2,
-            duration: 0.8,
-          },
-          "-=0.5"
-        )
-        .from(
-          paragraphRef.current,
-          {
-            y: 10,
-            opacity: 0,
-            duration: 0.8,
-          },
-          "-=0.5"
-        );
-    }
-  });
   return (
-    <section className="h-full w-full flex items-center justify-center flex-col px-4 md:px-8 ">
-      <div className="text-center space-y-4">
-        <h1
-          ref={nameRef}
-          className="text-4xl md:text-6xl lg:text-8xl font-semibold text-primary "
-        >
-          SUBODH ADHIKARI
-        </h1>
-        <div
-          ref={subheadingsRef}
-          className="flex flex-wrap text-sm md:text-lg w-full justify-center gap-4 md:gap-9 font-mono text-slate-700 dark:text-slate-300"
-        >
-          <h3>Web Developer</h3> <span className="hidden md:block">.</span>
-          <h3>Next.js</h3> <span className="hidden md:block">.</span>
-          <h3>MERN</h3>
+    <>
+      <section className="relative -mt-[var(--header-h)] select-none overflow-hidden pt-[var(--header-h)]">
+        <HeroWeb />
+        <div className="container pointer-events-none relative flex min-h-[calc(100svh-var(--header-h))] flex-col justify-center py-16 [&>*]:pointer-events-auto">
+          <h1 className="w-fit text-[clamp(3.75rem,14vw,11.5rem)] font-bold leading-[0.86] tracking-[-0.05em]">
+            <span className="block overflow-hidden pb-[0.06em]">
+              <span className="mask-up block">Subodh</span>
+            </span>
+            <span className="block overflow-hidden pb-[0.06em]">
+              <span className="mask-up block text-ink-subtle" style={delay(1)}>
+                Adhikari
+              </span>
+            </span>
+          </h1>
+
+          <p className="reveal-in mt-10 max-w-xl text-lg leading-relaxed text-ink-muted md:text-xl" style={delay(3)}>
+            Frontend engineer in Nepal. I build fast, dependable web apps with
+            React and Next.js, from the interface details to the APIs behind
+            them.
+          </p>
+
+          <div className="reveal-in mt-10 flex w-fit flex-wrap gap-3" style={delay(4)}>
+            <Link
+              href="/projects"
+              className="press group inline-flex h-12 items-center gap-2 rounded-full bg-accent px-6 font-medium text-accent-on hover:opacity-90"
+            >
+              See my projects
+              <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
+            </Link>
+            <a
+              href="#contact"
+              className="press inline-flex h-12 items-center rounded-full border border-ink-subtle/50 bg-canvas/60 px-6 font-medium backdrop-blur-sm hover:border-ink hover:bg-surface-raised"
+            >
+              Get in touch
+            </a>
+          </div>
         </div>
+      </section>
+
+      <div className="mt-12 md:mt-20">
+        <SelectedWork />
+        <NowAndToolkit />
       </div>
-      <p
-        ref={paragraphRef}
-        className="text-base  max-w-4xl mt-6 dark:text-slate-300 text-slate-700 text-justify"
-      >
-        Building dynamic, responsive web applications using MongoDB, Express.js,
-        React, Node.js, and Next.js.
-        <br />
-        <br />I specialize in crafting intuitive user interfaces, developing
-        robust backend systems, and delivering scalable, end-to-end solutions.
-        Passionate about creating seamless, user-friendly experiences while
-        staying at the forefront of modern web development.
-      </p>
-    </section>
+    </>
   );
 }
