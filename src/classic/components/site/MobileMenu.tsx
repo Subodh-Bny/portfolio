@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { Link } from "next-view-transitions";
+import NextLink from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
+import { Gamepad2, Menu } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -60,6 +61,12 @@ export default function MobileMenu() {
               );
             })}
           </ul>
+          <NextLink
+            href="/"
+            className="mt-6 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-base font-medium text-ink-muted hover:bg-surface-raised hover:text-ink"
+          >
+            <Gamepad2 className="h-5 w-5" aria-hidden /> Explore the 3D world
+          </NextLink>
         </div>
         <SocialLinks className="mt-auto" />
       </SheetContent>

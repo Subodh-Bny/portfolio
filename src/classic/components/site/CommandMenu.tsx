@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   Copy,
   FileText,
+  Gamepad2,
   Github,
   House,
   Linkedin,
@@ -69,6 +70,9 @@ export default function CommandMenu({
                 </Command.Item>
                 <Command.Item className={itemClass} onSelect={() => go("/classic/about")}>
                   <User className="h-4 w-4" aria-hidden /> About
+                </Command.Item>
+                <Command.Item className={itemClass} value="3D world interactive game" onSelect={() => go("/")}>
+                  <Gamepad2 className="h-4 w-4" aria-hidden /> 3D world
                 </Command.Item>
               </Command.Group>
 
