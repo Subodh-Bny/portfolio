@@ -9,6 +9,7 @@ import { projects } from "@/classic/constants/projects";
 export const metadata: Metadata = {
   title: "Projects",
   description: "Web apps I've designed and built end to end with Next.js, React and MongoDB.",
+  alternates: { canonical: "/classic/projects" },
 };
 
 export default function ProjectsPage() {

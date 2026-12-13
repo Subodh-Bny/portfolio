@@ -23,6 +23,7 @@ const values = [
 export const metadata: Metadata = {
   title: "About",
   description: "Background, experience and the tools I use to build web applications.",
+  alternates: { canonical: "/classic/about" },
 };
 
 export default function AboutPage() {

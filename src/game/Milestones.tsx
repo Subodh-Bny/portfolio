@@ -30,10 +30,14 @@ function Milestone({ e, z, night, index }: { e: Experience; z: number; night: bo
   const year = e.from.match(/\d{4}/)?.[0] ?? "";
   const dust = useRef(0);
 
-  useFrame((_, rawDt) => {
+  useFrame(({ camera }, rawDt) => {
     const dt = Math.min(rawDt, 1 / 30);
     const me = game.get().mode === "foot" ? playerState.pos : carState.pos;
-    const near = Math.hypot(me.x - X, me.z - z) < REVEAL_DIST || game.get().phase === "intro";
+    // also rise for the camera alone (guided tour, intro overview)
+    const near =
+      Math.hypot(me.x - X, me.z - z) < REVEAL_DIST ||
+      Math.hypot(camera.position.x - X, camera.position.z - z) < REVEAL_DIST ||
+      game.get().phase === "intro";
     const r = RISE[index];
     const target = near ? 0 : SUNK;
     r.v += (target - r.y) * 60 * dt;

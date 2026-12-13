@@ -8,10 +8,10 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { input } from "./input";
 import { game } from "./store";
-import { SPOTS } from "./layout";
 import { carState, look, playerState } from "./refs";
+import { surfaceAt } from "./layout";
 import { MODELS, measure, useFittedModel } from "./models";
-import { addShake, followCamera } from "./camera";
+import { addShake, easeFov, followCamera, viewFit } from "./camera";
 import { emit } from "./Particles";
 import { sfx } from "./audio";
 import { fire } from "./Projectiles";
@@ -21,6 +21,9 @@ const WALK = 5;
 const SPRINT = 9.5;
 const JUMP = 8.5;
 const TURN_RATE = 2.6; // rad/s when turning with keys (no pointer lock)
+const ROLL_TIME = 0.5;
+const ROLL_SPEED = 12;
+const ROLL_COOLDOWN = 0.8;
 
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
@@ -81,6 +84,9 @@ export default function Player() {
   const fallSpeed = useRef(0);
   const squash = useRef({ v: 1, vel: 0 });
   const lean = useRef(0);
+  const rollSeen = useRef(input.roll);
+  const roll = useRef({ at: -99, x: 0, z: 0 });
+  const turning = useRef(false);
   const physics = useRapier();
 
   // Spawn beside the car (on its left), facing the same way.
@@ -110,7 +116,7 @@ export default function Player() {
     const b = body.current;
     if (!b) return;
     const dt = Math.min(rawDt, 1 / 30);
-    const { panel, teleport, aiming } = game.get();
+    const { panel, teleport, aiming, tour } = game.get();
     const cam = state.camera;
     const t = state.clock.elapsedTime;
 
@@ -120,10 +126,9 @@ export default function Player() {
     }
     if (teleport && teleport.n !== teleportSeen.current) {
       teleportSeen.current = teleport.n;
-      const spot = SPOTS[teleport.id];
-      place(spot.arrive[0], spot.arrive[1] + 0.5, spot.arrive[2]);
-      look.yaw = spot.yaw;
-      facing.current = spot.yaw;
+      place(teleport.to[0], teleport.to[1] + 0.5, teleport.to[2]);
+      look.yaw = teleport.yaw;
+      facing.current = teleport.yaw;
     }
 
     const p = b.translation();
@@ -131,7 +136,7 @@ export default function Player() {
     playerState.pos.set(p.x, p.y, p.z);
 
     // ----- Movement relative to the camera -----
-    const control = !panel;
+    const control = !panel && tour === null;
     if (control && !aiming) {
       // keyboard-only: A/D turn the camera, like a tank
       look.yaw += ((input.left ? 1 : 0) - (input.right ? 1 : 0)) * TURN_RATE * dt;
@@ -142,15 +147,25 @@ export default function Player() {
     const rz = fx;
     let mx = 0;
     let mz = 0;
+    const stick = Math.hypot(input.axisX, input.axisY);
     if (control) {
-      const f = (input.forward ? 1 : 0) - (input.back ? 1 : 0);
-      const sdir = aiming ? (input.right ? 1 : 0) - (input.left ? 1 : 0) : 0;
+      // the touch stick moves relative to the camera (strafe + forward); keys keep the tank-style turn
+      const f = (input.forward ? 1 : 0) - (input.back ? 1 : 0) || input.axisY;
+      const sdir = (aiming ? (input.right ? 1 : 0) - (input.left ? 1 : 0) : 0) || input.axisX;
       mx = fx * f + rx * sdir;
       mz = fz * f + rz * sdir;
     }
     const len = Math.hypot(mx, mz);
     const moving = len > 0.01;
-    const speed = control && input.sprint ? SPRINT : WALK;
+    const stickRun = stick > 0.92;
+    const speed = control && (input.sprint || stickRun) ? SPRINT : stick > 0 ? WALK * Math.max(0.45, stick) : WALK;
+    // touch: the camera slowly swings in behind the direction you walk, unless a finger is looking around
+    if (control && stick > 0.3 && !input.touchLook && moving) {
+      const want = Math.atan2(-mx / len, -mz / len);
+      let dy = want - look.yaw;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      look.yaw += dy * (1 - Math.exp(-0.9 * dt)) * Math.min(1, Math.abs(input.axisX) * 1.5);
+    }
     if (moving) {
       mx /= len;
       mz /= len;
@@ -168,6 +183,25 @@ export default function Player() {
     );
     const grounded = !!groundHit && v.y < 1.5;
     b.setLinvel({ x: mx * speed * (moving ? 1 : 0), y: v.y, z: mz * speed * (moving ? 1 : 0) }, true);
+
+    // ----- Dodge roll: a quick dash with a forward somersault -----
+    if (input.roll !== rollSeen.current) {
+      rollSeen.current = input.roll;
+      if (control && grounded && t - roll.current.at > ROLL_TIME + ROLL_COOLDOWN) {
+        const dirX = moving ? mx : -Math.sin(facing.current);
+        const dirZ = moving ? mz : -Math.cos(facing.current);
+        roll.current = { at: t, x: dirX, z: dirZ };
+        facing.current = Math.atan2(-dirX, -dirZ);
+        sfx.roll();
+        emit({ x: p.x, y: p.y + 0.1, z: p.z, count: 8, color: "#e2d2b0", speed: 2.4, up: 0.6, size: 0.1, grow: 2.2, life: 0.6 });
+      }
+    }
+    const rollT = (t - roll.current.at) / ROLL_TIME;
+    const rolling = rollT >= 0 && rollT < 1;
+    if (rolling) {
+      const ease = 1 - rollT * rollT * 0.6; // fast out, slows at the end
+      b.setLinvel({ x: roll.current.x * ROLL_SPEED * ease, y: v.y, z: roll.current.z * ROLL_SPEED * ease }, true);
+    }
 
     if (input.jump !== jumpSeen.current) {
       jumpSeen.current = input.jump;
@@ -191,8 +225,9 @@ export default function Player() {
 
     stepTimer.current -= dt;
     if (grounded && moving && stepTimer.current <= 0) {
-      const running = control && input.sprint;
+      const running = control && (input.sprint || stickRun);
       stepTimer.current = running ? 0.19 : 0.32;
+      sfx.step(surfaceAt(p.x, p.y, p.z), running);
       emit({ x: p.x - mx * 0.3, y: p.y + 0.08, z: p.z - mz * 0.3, count: running ? 3 : 1, color: "#e2d2b0", speed: 0.6, up: 0.5, size: 0.07, grow: 2, life: 0.6 });
     }
 
@@ -204,14 +239,22 @@ export default function Player() {
     lean.current = THREE.MathUtils.lerp(lean.current, moving ? (control && input.sprint ? 0.22 : 0.08) : 0, 1 - Math.exp(-8 * dt));
     if (body2.current) {
       body2.current.scale.set(1 + (1 - sq.v) * 0.6, sq.v, 1 + (1 - sq.v) * 0.6);
-      body2.current.rotation.x = lean.current;
+      // the somersault pivots around the waist so the character doesn't dip into the ground
+      const flip = rolling ? -Math.PI * 2 * (1 - Math.pow(1 - rollT, 2)) : 0;
+      body2.current.rotation.x = lean.current + flip;
+      body2.current.position.y = rolling ? Math.sin(rollT * Math.PI) * 0.35 : 0;
     }
 
     // ----- Facing -----
-    const targetYaw = aiming ? look.yaw : moving ? Math.atan2(-mx, -mz) : facing.current;
+    // turn-in-place: standing still while the camera swings round behind you → step round to face it
+    let turnDiff = look.yaw - facing.current;
+    turnDiff = Math.atan2(Math.sin(turnDiff), Math.cos(turnDiff));
+    if (!moving && !aiming && grounded && Math.abs(turnDiff) > 1.9) turning.current = true;
+    if (moving || aiming || Math.abs(turnDiff) < 0.12) turning.current = false;
+    const targetYaw = rolling ? facing.current : aiming ? look.yaw : moving ? Math.atan2(-mx, -mz) : turning.current ? look.yaw : facing.current;
     let d = targetYaw - facing.current;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    facing.current += d * (1 - Math.exp(-14 * dt));
+    facing.current += d * (1 - Math.exp(-(turning.current ? 6 : 14) * dt));
     playerState.yaw = facing.current;
     if (visual.current) visual.current.rotation.y = facing.current + Math.PI; // model faces +z
 
@@ -230,14 +273,25 @@ export default function Player() {
     }
 
     // ----- Animation -----
-    if (!grounded) switchAnim(anims, current, v.y > 0.5 ? "jump" : "fall");
+    const running = control && (input.sprint || stickRun);
+    if (rolling) switchAnim(anims, current, "jump", 0.08);
+    else if (!grounded) switchAnim(anims, current, v.y > 0.5 ? "jump" : "fall");
     else if (t < shootUntil.current) switchAnim(anims, current, "holding-right-shoot", 0.05);
-    else if (moving) switchAnim(anims, current, control && input.sprint ? "sprint" : "walk");
-    else switchAnim(anims, current, aiming ? "holding-right" : "idle");
+    else if (moving) switchAnim(anims, current, running ? "sprint" : "walk", 0.25);
+    else if (turning.current) switchAnim(anims, current, "walk", 0.2);
+    else switchAnim(anims, current, aiming ? "holding-right" : "idle", 0.3);
+    // match the stride to the actual speed so feet don't skate
+    const loco = anims[current.current ?? ""];
+    if (loco && (current.current === "walk" || current.current === "sprint")) {
+      const actual = Math.hypot(v.x, v.z);
+      loco.setEffectiveTimeScale(turning.current ? 0.7 : THREE.MathUtils.clamp(actual / (current.current === "walk" ? WALK : SPRINT), 0.5, 1.4));
+    }
 
     // ----- Over-the-shoulder camera -----
     const pitch = look.pitch;
-    const dist = 6.2;
+    const fit = viewFit(cam);
+    const dist = 6.2 * fit.dist;
+    easeFov(cam, fit.fov, dt);
     const cp = Math.cos(pitch);
     camTarget.set(
       p.x - fx * dist * cp + rx * 1.1,
@@ -246,7 +300,7 @@ export default function Player() {
     );
     lookTarget.set(p.x + fx * 6 * cp + rx * 0.9, p.y + 1.6 + Math.sin(pitch) * 6, p.z + fz * 6 * cp + rz * 0.9);
     focus.set(p.x, p.y + 1.6, p.z);
-    followCamera(cam, focus, camTarget, lookTarget, physics, dt, 9);
+    if (tour === null) followCamera(cam, focus, camTarget, lookTarget, physics, dt, 9);
   });
 
   return (
@@ -275,8 +329,20 @@ function switchAnim(actions: Actions, current: { current: Anim | null }, name: A
   if (current.current === name) return;
   const next = actions[name];
   if (!next) return;
-  if (current.current) actions[current.current]?.fadeOut(fade);
-  next.reset().fadeIn(fade).play();
+  const prev = current.current ? actions[current.current] : null;
+  next.reset();
+  // walk ↔ sprint: keep the feet in step by starting the new cycle at the same phase
+  const loco = (n: string | null) => n === "walk" || n === "sprint";
+  if (prev && loco(current.current) && loco(name)) {
+    next.time = (prev.time / prev.getClip().duration) * next.getClip().duration;
+  }
+  next.setEffectiveWeight(1).play();
+  if (prev) prev.crossFadeTo(next, fade, false);
+  else {
+    // after a restart (e.g. shooting) nothing is tracked: fade out whatever is still playing
+    Object.entries(actions).forEach(([k, a]) => k !== name && a?.isRunning() && a.fadeOut(fade));
+    next.fadeIn(fade);
+  }
   if (name === "jump" || name === "holding-right-shoot") {
     next.setLoop(THREE.LoopOnce, 1);
     next.clampWhenFinished = true;

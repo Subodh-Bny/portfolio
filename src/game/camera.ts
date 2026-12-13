@@ -1,16 +1,33 @@
 import * as THREE from "three";
 import type { useRapier } from "@react-three/rapier";
+import { game } from "./store";
 
 type Physics = Pick<ReturnType<typeof useRapier>, "world" | "rapier">;
 
 const dir = new THREE.Vector3();
+
+/** Collider handles of camera-only blockers (sensors the camera ray should still respect). */
+export const cameraBlockers = new Set<number>();
 export const camLook = new THREE.Vector3();
 
 /** Screen shake, added to by impacts and decayed every frame. */
 const shake = { amount: 0 };
 export const addShake = (a: number) => {
+  if (game.get().reduceMotion) return;
   shake.amount = Math.min(1.2, shake.amount + a);
 };
+
+/**
+ * Portrait screens (phones) see very little sideways with a fixed vertical FOV.
+ * Widen the FOV so roughly 46° stays visible horizontally, and pull the camera back a little.
+ */
+export function viewFit(cam: THREE.Camera) {
+  const aspect = (cam as THREE.PerspectiveCamera).aspect || 1.6;
+  if (aspect >= 1) return { fov: 50, dist: 1 };
+  const minH = THREE.MathUtils.degToRad(46);
+  const v = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(minH / 2) / aspect));
+  return { fov: Math.min(Math.max(50, v), 70), dist: 1 + (1 - aspect) * 0.35 };
+}
 
 /** Ease the field of view toward `fov` (speed kick). */
 export function easeFov(cam: THREE.Camera, fov: number, dt: number) {
@@ -41,8 +58,10 @@ export function followCamera(
   if (dist > 0.001) {
     dir.divideScalar(dist);
     const ray = new rapier.Ray(target, dir);
-    const flags = rapier.QueryFilterFlags.EXCLUDE_SENSORS | rapier.QueryFilterFlags.EXCLUDE_DYNAMIC;
-    const hit = world.castRay(ray, dist, true, flags);
+    // solid scenery, plus camera-only blockers (roofs, spire, canopies); never zones or moving props
+    const hit = world.castRay(ray, dist, true, rapier.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, undefined, undefined, (c) =>
+      !c.isSensor() || cameraBlockers.has(c.handle),
+    );
     if (hit) {
       const toi = hit.timeOfImpact;
       const safe = Math.max(toi - 0.6, 1.5);

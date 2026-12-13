@@ -28,7 +28,21 @@ export const MODELS = {
   tent: "/models/nature/tent_detailedOpen.glb",
 } as const;
 
-Object.values(MODELS).forEach((url) => useGLTF.preload(url));
+/** Only needed once you get out of the car: fetched after "Start engine", not before. */
+const DEFERRED: string[] = [MODELS.player, MODELS.blaster];
+Object.values(MODELS)
+  .filter((url) => !DEFERRED.includes(url))
+  .forEach((url) => useGLTF.preload(url));
+
+let deferredQueued = false;
+/** Warm the on-foot models in the background (idle time) so getting out of the car is instant. */
+export function preloadDeferred() {
+  if (deferredQueued || typeof window === "undefined") return;
+  deferredQueued = true;
+  const go = () => DEFERRED.forEach((url) => useGLTF.preload(url));
+  if ("requestIdleCallback" in window) window.requestIdleCallback(go, { timeout: 4000 });
+  else setTimeout(go, 1500);
+}
 
 /** Box of a loaded scene in its own space. */
 export function measure(object: THREE.Object3D) {

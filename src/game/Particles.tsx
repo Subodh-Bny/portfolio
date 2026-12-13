@@ -3,6 +3,8 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { game } from "./store";
+import { QUALITY } from "./quality";
 
 /**
  * One pooled particle system for dust puffs and sparks. Anything can call `emit()`;
@@ -39,7 +41,7 @@ export type Emit = {
 };
 
 export function emit(o: Emit) {
-  const n = o.count ?? 1;
+  const n = Math.max(1, Math.round((o.count ?? 1) * QUALITY[game.get().tier].particles));
   tmpColor.set(o.color ?? "#d8bd8a");
   for (let i = 0; i < n; i++) {
     const p = pool[cursor];

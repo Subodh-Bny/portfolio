@@ -11,8 +11,11 @@ export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: { default: `${site.name} · ${site.role}`, template: `%s · ${site.name}` },
   description: site.description,
-  authors: [{ name: site.name }],
-  openGraph: { title: site.name, description: site.description, type: "website", siteName: site.name },
+  authors: [{ name: site.name, url: site.url }],
+  creator: site.name,
+  keywords: ["Subodh Adhikari", "frontend engineer", "React", "Next.js", "TypeScript", "Kathmandu", "Nepal", "portfolio", "3D portfolio"],
+  alternates: { canonical: "/" },
+  openGraph: { title: site.name, description: site.description, type: "profile", siteName: site.name, url: "/", locale: "en_US" },
   twitter: { card: "summary_large_image" },
 };
 

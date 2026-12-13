@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import { useProgress } from "@react-three/drei";
-import { actions } from "@/game/store";
+import { actions, game } from "@/game/store";
 import { initAudio } from "@/game/audio";
 import { captureMouse } from "@/game/input";
 
@@ -22,6 +22,7 @@ export default function Intro() {
   const [shown, setShown] = useState(0);
   const ready = !active && progress >= 100;
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const coarse = useMediaQuery("(pointer: coarse)");
 
   // Ease the displayed number so it never jumps backwards or stalls visibly.
   useEffect(() => {
@@ -39,7 +40,9 @@ export default function Intro() {
 
   useEffect(() => {
     if (!ready) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Enter" && begin();
+    // Enter anywhere starts — unless a button/link has focus (Enter belongs to it) or a panel is open.
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Enter" && !game.get().panel && !(e.target as HTMLElement | null)?.closest?.("button, a") && begin();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [ready]);
@@ -119,21 +122,41 @@ export default function Intro() {
               Your system asks for reduced motion — the classic site might be more comfortable.
             </p>
           )}
-          <a
-            href={site.classic}
-            className="font-mono text-[11px] uppercase tracking-[0.2em] text-paper/60 underline-offset-4 hover:text-paper hover:underline"
-          >
-            Prefer reading? Classic site →
-          </a>
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-mono text-[11px] uppercase tracking-[0.2em] text-paper/60">
+            {ready && (
+              <button
+                onClick={() => {
+                  initAudio();
+                  actions.startTour();
+                }}
+                className="underline-offset-4 hover:text-paper hover:underline"
+              >
+                Show me around
+              </button>
+            )}
+            <button onClick={() => actions.open("facts")} className="underline-offset-4 hover:text-paper hover:underline">
+              Short on time? Skip to the facts
+            </button>
+            <a href={site.classic} className="underline-offset-4 hover:text-paper hover:underline">
+              Classic site →
+            </a>
+          </div>
         </div>
       </main>
 
-      <footer className="grid grid-cols-2 gap-4 p-5 font-mono text-[10px] uppercase tracking-[0.2em] text-paper/50 md:grid-cols-4 md:p-8">
-        <span>WASD · Drive / walk</span>
-        <span>E · Open &nbsp; F · Get out / in</span>
-        <span className="hidden md:block">Click · Aim &amp; shoot (on foot)</span>
-        <span className="hidden md:block text-right">N · Night &nbsp; M · Sound</span>
-      </footer>
+      {coarse ? (
+        <footer className="grid grid-cols-2 gap-4 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] font-mono text-[10px] uppercase tracking-[0.2em] text-paper/50">
+          <span>Left stick · Drive / walk</span>
+          <span className="text-right">Drag the world · Look</span>
+        </footer>
+      ) : (
+        <footer className="grid grid-cols-2 gap-4 p-5 font-mono text-[10px] uppercase tracking-[0.2em] text-paper/50 md:grid-cols-4 md:p-8">
+          <span>WASD · Drive / walk</span>
+          <span>E · Open &nbsp; F · Get out / in</span>
+          <span className="hidden md:block">Click · Aim &amp; shoot (on foot)</span>
+          <span className="hidden md:block text-right">N · Night &nbsp; M · Sound</span>
+        </footer>
+      )}
     </motion.div>
   );
 }

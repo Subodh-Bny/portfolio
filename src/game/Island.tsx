@@ -4,9 +4,12 @@ import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CuboidCollider, CylinderCollider, RigidBody } from "@react-three/rapier";
 import * as THREE from "three";
-import { ISLAND_RADIUS, PICKUPS, SPOTS, SPAWN } from "./layout";
+import { ACTIVE_SPOTS, ISLAND_RADIUS, PICKUPS, SPOT_IDS, SPOTS, SPAWN } from "./layout";
 import { Instanced, MODELS, windTime, type Placement } from "./models";
-import { useGame } from "./store";
+import { game, useGame } from "./store";
+import { QUALITY } from "./quality";
+import CameraBlockers from "./CameraBlocker";
+import { sky } from "./sky";
 
 export function rng(seed: number) {
   return () => {
@@ -110,8 +113,8 @@ function distToSegment(px: number, pz: number, ax: number, az: number, bx: numbe
 function Trees() {
   const trees = useMemo(() => {
     const rand = rng(42);
-    const spots = Object.values(SPOTS).map((s) => [s.pos[0], s.pos[2]]);
-    const arrivals = Object.values(SPOTS).map((s) => [s.arrive[0], s.arrive[2]]);
+    const spots = ACTIVE_SPOTS.map((s) => [s.pos[0], s.pos[2]]);
+    const arrivals = ACTIVE_SPOTS.map((s) => [s.arrive[0], s.arrive[2]]);
     const out: { x: number; z: number; s: number; r: number }[] = [];
     let guard = 0;
     while (out.length < TREE_COUNT && guard++ < 4000) {
@@ -150,15 +153,18 @@ function Trees() {
           <CylinderCollider key={i} args={[1.5, 0.45]} position={[t.x, 1.5, t.z]} />
         ))}
       </RigidBody>
+      {/* canopies stop the camera (not the car) */}
+      <CameraBlockers shapes={trees.map((t) => ({ kind: "cylinder" as const, args: [(6 + t.s * 3.2) * 0.32, 1.2] as [number, number], position: [t.x, 3 + (6 + t.s * 3.2) * 0.32, t.z] as [number, number, number] }))} />
     </>
   );
 }
 
 /** Flowers, grass tufts and bushes. Purely decorative: no colliders. */
 function Scatter() {
-  const sets = useMemo(() => {
+  const density = QUALITY[useGame((s) => s.tier)].scatter;
+  const all = useMemo(() => {
     const rand = rng(99);
-    const spots = Object.values(SPOTS).map((s) => [s.pos[0], s.pos[2]]);
+    const spots = ACTIVE_SPOTS.map((s) => [s.pos[0], s.pos[2]]);
     const pick = (n: number, min: number, max: number) => {
       const out: Placement[] = [];
       let guard = 0;
@@ -184,6 +190,11 @@ function Scatter() {
       { url: MODELS.bushDetailed, items: pick(20, 1.2, 1.8), shadows: true, sway: 0.06 },
     ];
   }, []);
+  // Lower tiers draw an evenly thinned subset (every k-th item), so the island still looks filled in.
+  const sets = useMemo(
+    () => all.map((s) => ({ ...s, items: density >= 1 ? s.items : s.items.filter((_, i) => (i * density) % 1 < density) })),
+    [all, density],
+  );
   return (
     <>
       {sets.map((s) => (
@@ -198,7 +209,8 @@ function Camp() {
   const night = useGame((s) => s.night);
   const flame = useRef<THREE.PointLight>(null);
   useFrame(({ clock }) => {
-    if (flame.current) flame.current.intensity = 35 + Math.sin(clock.elapsedTime * 13) * 6 + Math.sin(clock.elapsedTime * 7.3) * 5;
+    const glow = THREE.MathUtils.clamp((sky.night - 0.35) / 0.4, 0, 1);
+    if (flame.current) flame.current.intensity = glow * (35 + Math.sin(clock.elapsedTime * 13) * 6 + Math.sin(clock.elapsedTime * 7.3) * 5);
   });
   const fire: [number, number, number] = [-27, 0, 47];
   return (
@@ -216,7 +228,8 @@ function Camp() {
         <coneGeometry args={[0.35, 1, 6]} />
         <meshBasicMaterial color="#ffb347" toneMapped={false} transparent opacity={night ? 0.95 : 0.7} />
       </mesh>
-      {night && <pointLight ref={flame} position={[fire[0], 1.6, fire[2]]} color="#ff9a3c" intensity={35} distance={18} />}
+      {/* always mounted (intensity follows dusk) so toggling night never recompiles materials */}
+      <pointLight ref={flame} position={[fire[0], 1.6, fire[2]]} color="#ff9a3c" intensity={0} distance={18} />
     </group>
   );
 }
@@ -285,13 +298,14 @@ function Clouds() {
 
 function Wind() {
   useFrame((_, dt) => {
-    windTime.value += dt;
+    // reduced motion: plants hold still (the shader reads a frozen clock)
+    if (!game.get().reduceMotion) windTime.value += dt;
   });
   return null;
 }
 
 export default function Island() {
-  const paths = (Object.keys(SPOTS) as (keyof typeof SPOTS)[])
+  const paths = SPOT_IDS
     .filter((k) => k !== "about" && k !== "experience")
     .map((k) => SPOTS[k].pos);
 

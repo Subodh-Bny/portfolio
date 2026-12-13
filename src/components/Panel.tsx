@@ -3,16 +3,32 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
-import { actions, useGame, type ZoneId } from "@/game/store";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import { actions, game, useGame, type PanelId } from "@/game/store";
+import Facts, { ResumeLink } from "./Facts";
 import { sfx } from "@/game/audio";
 import { captureMouse } from "@/game/input";
 
-/** Close from a click: that click also lets us capture the mouse again. */
+/** Close from a click: that click also lets us capture the mouse again (only once the drive has started). */
 const closeAndCapture = () => {
   actions.close();
-  captureMouse();
+  if (game.get().phase === "playing") captureMouse();
 };
-import { about, experiences, projects, site, toolkit } from "@/content/site";
+
+const TITLES: Record<PanelId, string> = {
+  facts: "The facts: CV, projects and contact",
+  about: "About",
+  "project-0": "Project",
+  "project-1": "Project",
+  "project-2": "Project",
+  experience: "Experience",
+  toolkit: "Toolkit",
+  contact: "Contact",
+  spider: "The web: day and night",
+  education: "Education and certifications",
+};
+import { about, certifications, education, experiences, projects, site, toolkit } from "@/content/site";
 
 function Label({ children }: { children: React.ReactNode }) {
   return <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-clay">{children}</p>;
@@ -61,7 +77,8 @@ function CopyEmail() {
   );
 }
 
-function Content({ id }: { id: ZoneId }) {
+function Content({ id }: { id: PanelId }) {
+  if (id === "facts") return <Facts />;
   if (id.startsWith("project-")) {
     const i = Number(id.split("-")[1]);
     const p = projects[i];
@@ -172,8 +189,55 @@ function Content({ id }: { id: ZoneId }) {
           </a>
           <div className="flex flex-wrap gap-2">
             <CopyEmail />
+            <ResumeLink />
             <ExternalLink href={site.github}>GitHub</ExternalLink>
             <ExternalLink href={site.linkedin}>LinkedIn</ExternalLink>
+          </div>
+        </>
+      );
+    case "education":
+      return (
+        <>
+          <Label>Education</Label>
+          <h2 className="font-display text-3xl leading-tight">What I studied</h2>
+          {education.length > 0 && (
+            <ol className="relative space-y-6 border-l border-clay/40 pl-6">
+              {education.map((e) => (
+                <li key={e.degree + e.school} className="relative">
+                  <span className="absolute -left-[29px] top-2 size-2.5 rounded-full bg-clay" />
+                  <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink/60">
+                    {e.from} — {e.to}
+                  </p>
+                  <h3 className="mt-1 text-lg font-medium">{e.degree}</h3>
+                  <p className="text-ink/70">{e.school}</p>
+                  {e.note && <p className="mt-1 text-sm text-ink/70">{e.note}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
+          {certifications.length > 0 && (
+            <div className="space-y-3 border-t border-ink/10 pt-5">
+              <h3 className="font-mono text-xs uppercase tracking-[0.2em] text-ink/60">Certifications</h3>
+              <ul className="space-y-2">
+                {certifications.map((c) => (
+                  <li key={c.name} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    {c.url ? (
+                      <a href={c.url} target="_blank" rel="noreferrer" className="font-medium underline decoration-clay/50 underline-offset-2">
+                        {c.name} <span aria-hidden>↗</span>
+                      </a>
+                    ) : (
+                      <span className="font-medium">{c.name}</span>
+                    )}
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-ink/55">
+                      {c.issuer} · {c.year}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 pt-1">
+            <ResumeLink />
           </div>
         </>
       );
@@ -199,57 +263,56 @@ function Content({ id }: { id: ZoneId }) {
 
 export default function Panel() {
   const panel = useGame((s) => s.panel);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
 
   const wasOpen = useRef(false);
   useEffect(() => {
-    if (panel) {
-      closeRef.current?.focus();
-      sfx.open();
-    } else if (wasOpen.current) sfx.close();
+    if (panel) sfx.open();
+    else if (wasOpen.current) sfx.close();
     wasOpen.current = !!panel;
   }, [panel]);
 
+  // Radix handles the modal behaviour: focus trap, Esc, focus return, background made inert.
   return (
-    <AnimatePresence>
-      {panel && (
-        <>
-          <motion.div
-            key="scrim"
-            className="fixed inset-0 z-30 bg-night/30"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={closeAndCapture}
-          />
-          <motion.aside
-            key="panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Details"
-            className="fixed inset-x-0 bottom-0 z-30 max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-paper text-ink shadow-2xl md:inset-y-3 md:left-auto md:right-3 md:max-h-none md:w-[460px] md:rounded-2xl"
-            initial={{ x: 0, y: "100%" }}
-            animate={{ x: 0, y: 0 }}
-            exit={{ y: "100%", transition: { duration: 0.3, ease: [0.7, 0, 0.84, 0] } }}
-            transition={{ type: "spring", damping: 30, stiffness: 260 }}
-            onKeyDown={(e) => e.key === "Escape" && actions.close()}
-          >
-            <div className="sticky top-0 z-10 flex items-center justify-between bg-paper/90 px-6 py-4 backdrop-blur">
-              <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink/50">Esc to close</span>
-              <button
-                ref={closeRef}
-                onClick={closeAndCapture}
-                className="rounded-full border border-ink/15 px-3 py-1 font-mono text-xs uppercase tracking-wider hover:border-ink"
+    <Dialog.Root open={!!panel} onOpenChange={(open) => !open && closeAndCapture()}>
+      <AnimatePresence>
+        {panel && (
+          <Dialog.Portal forceMount>
+            <Dialog.Overlay asChild forceMount>
+              <motion.div
+                key="scrim"
+                className="fixed inset-0 z-50 bg-night/30"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+              />
+            </Dialog.Overlay>
+            <Dialog.Content asChild forceMount aria-describedby={undefined}>
+              <motion.aside
+                key="panel"
+                className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-paper text-ink shadow-2xl outline-none md:inset-y-3 md:left-auto md:right-3 md:max-h-none md:w-[460px] md:rounded-2xl"
+                initial={reduced ? { opacity: 0 } : { y: "100%" }}
+                animate={reduced ? { opacity: 1 } : { y: 0 }}
+                exit={reduced ? { opacity: 0 } : { y: "100%", transition: { duration: 0.3, ease: [0.7, 0, 0.84, 0] } }}
+                transition={reduced ? { duration: 0.15 } : { type: "spring", damping: 30, stiffness: 260 }}
               >
-                Close ✕
-              </button>
-            </div>
-            <div key={panel} className="stagger flex flex-col gap-5 px-6 pb-10">
-              <Content id={panel} />
-            </div>
-          </motion.aside>
-        </>
-      )}
-    </AnimatePresence>
+                <Dialog.Title className="sr-only">{TITLES[panel]}</Dialog.Title>
+                <div className="sticky top-0 z-10 flex items-center justify-between bg-paper/90 px-6 py-4 backdrop-blur">
+                  <span aria-hidden className="font-mono text-[11px] uppercase tracking-[0.2em] text-ink/50">
+                    Esc to close
+                  </span>
+                  <Dialog.Close className="rounded-full border border-ink/15 px-3 py-1 font-mono text-xs uppercase tracking-wider hover:border-ink">
+                    Close <span aria-hidden>✕</span>
+                  </Dialog.Close>
+                </div>
+                <div key={panel} className="stagger flex flex-col gap-5 px-6 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
+                  <Content id={panel} />
+                </div>
+              </motion.aside>
+            </Dialog.Content>
+          </Dialog.Portal>
+        )}
+      </AnimatePresence>
+    </Dialog.Root>
   );
 }

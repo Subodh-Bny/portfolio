@@ -9,6 +9,11 @@ export const site = {
   linkedin: "https://linkedin.com/in/subodh-adh",
   /** The regular, non-animated portfolio — served from this app at /classic. */
   classic: "/classic",
+  /**
+   * Path to a downloadable résumé in /public (e.g. "/subodh-adhikari-resume.pdf").
+   * Leave empty to hide every résumé button.
+   */
+  resume: "/subodh-adhikari-resume.pdf" as string,
   url:
     process.env.NEXT_PUBLIC_SITE_URL ??
     (process.env.VERCEL_PROJECT_PRODUCTION_URL
@@ -76,6 +81,8 @@ export type Project = {
   highlights: string[];
   tech: string[];
   image: string;
+  /** Extra screenshots (paths in /public) for the pavilion screen to cycle through. Optional. */
+  images?: string[];
   live?: string;
   source?: string;
   /** Accent used for the project's pavilion in the world. */
@@ -134,6 +141,32 @@ export const projects: Project[] = [
     color: "#3d8c84",
   },
 ];
+
+export type Education = {
+  /** e.g. "BSc CSIT" */
+  degree: string;
+  school: string;
+  from: string;
+  to: string;
+  note?: string;
+};
+
+export type Certification = { name: string; issuer: string; year: string; url?: string };
+
+/**
+ * Newest first. The Education spot in the world and the panel only appear once at least one
+ * entry exists here (or in `certifications`).
+ */
+export const education: Education[] = [
+  {
+    degree: "Bachelor in Computer Application (BCA)",
+    school: "Southwestern State College, Kathmandu",
+    from: "Oct 2021",
+    to: "Present",
+  },
+];
+export const certifications: Certification[] = [];
+export const hasEducation = () => education.length > 0 || certifications.length > 0;
 
 export const toolkit = [
   { group: "Interface", items: ["React", "Next.js", "TypeScript", "Tailwind CSS", "Material UI"] },

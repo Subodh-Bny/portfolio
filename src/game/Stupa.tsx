@@ -6,8 +6,10 @@ import { Text } from "@react-three/drei";
 import { CuboidCollider, CylinderCollider, RigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import Zone from "./Zone";
+import CameraBlockers from "./CameraBlocker";
 import { SPOTS } from "./layout";
-import { useGame } from "./store";
+import { game } from "./store";
+import { sky } from "./sky";
 
 const FLAG_COLORS = ["#2f5fb3", "#f4f1ea", "#c8412b", "#3f8f4a", "#e8b04a"];
 const WHITE = "#f4f1ea";
@@ -42,6 +44,7 @@ function PrayerFlags() {
   );
 
   useFrame(({ clock }) => {
+    if (game.get().reduceMotion) return;
     const t = clock.elapsedTime;
     let k = 0;
     flags.current?.children.forEach((f) => {
@@ -77,20 +80,87 @@ function PrayerFlags() {
   );
 }
 
+/** 0..1: how lit lantern `i` of `n` is, given how far into the night we are. They come on one by one. */
+const lanternOn = (night: number, start: number, i: number, gap: number) =>
+  THREE.MathUtils.clamp((night - (start + i * gap)) / 0.05, 0, 1);
+
+const LAMP_COUNT = 16;
+const PATH_LANTERNS = Array.from({ length: 10 }, (_, i) => ({ x: i % 2 ? 3.6 : -3.6, z: 12.5 + Math.floor(i / 2) * 3.2 }));
+
+/** Butter lamps around the stupa, lit in turn around the ring as dusk falls. */
 function Lamps() {
-  const night = useGame((s) => s.night);
+  const mats = useMemo(
+    () => Array.from({ length: LAMP_COUNT }, () => new THREE.MeshStandardMaterial({ color: GOLD, emissive: "#ffb347", emissiveIntensity: 0.2, toneMapped: false })),
+    [],
+  );
+  const light = useRef<THREE.PointLight>(null);
+  useFrame(({ clock }) => {
+    const n = sky.night;
+    const t = clock.elapsedTime;
+    let lit = 0;
+    mats.forEach((m, i) => {
+      const on = lanternOn(n, 0.45, i, 0.018);
+      lit += on;
+      m.emissiveIntensity = 0.2 + on * (4.6 + Math.sin(t * 9 + i * 1.7) * 0.4);
+    });
+    if (light.current) light.current.intensity = (lit / LAMP_COUNT) * 60;
+  });
   return (
     <group>
-      {Array.from({ length: 16 }, (_, i) => {
-        const a = (i / 16) * Math.PI * 2;
+      {mats.map((m, i) => {
+        const a = (i / LAMP_COUNT) * Math.PI * 2 - Math.PI / 2;
         return (
-          <mesh key={i} position={[Math.cos(a) * 7.6, 0.2, Math.sin(a) * 7.6]}>
+          <mesh key={i} material={m} position={[Math.cos(a) * 7.6, 0.2, Math.sin(a) * 7.6]}>
             <cylinderGeometry args={[0.16, 0.12, 0.25, 6]} />
-            <meshStandardMaterial color={GOLD} emissive="#ffb347" emissiveIntensity={night ? 5 : 0.2} toneMapped={false} />
           </mesh>
         );
       })}
-      {night && <pointLight position={[0, 3, 0]} color="#ffb347" intensity={60} distance={22} />}
+      {/* always mounted: adding/removing lights would recompile every material */}
+      <pointLight ref={light} position={[0, 3, 0]} color="#ffb347" intensity={0} distance={22} />
+    </group>
+  );
+}
+
+/** Paper lanterns on posts along the entrance path; they light outward from the stupa after the ring. */
+function PathLanterns() {
+  const mats = useMemo(
+    () => PATH_LANTERNS.map(() => new THREE.MeshStandardMaterial({ color: "#f4e2c0", emissive: "#ff9a3c", emissiveIntensity: 0, roughness: 0.8, toneMapped: false })),
+    [],
+  );
+  const light = useRef<THREE.PointLight>(null);
+  useFrame(({ clock }) => {
+    const n = sky.night;
+    let lit = 0;
+    mats.forEach((m, i) => {
+      const on = lanternOn(n, 0.75, Math.floor(i / 2), 0.04);
+      lit += on;
+      m.emissiveIntensity = on * (2.6 + Math.sin(clock.elapsedTime * 3 + i) * 0.25);
+    });
+    if (light.current) light.current.intensity = (lit / mats.length) * 40;
+  });
+  return (
+    <group>
+      <RigidBody type="fixed" colliders={false}>
+        {PATH_LANTERNS.map((l, i) => (
+          <CylinderCollider key={i} args={[1.1, 0.15]} position={[l.x, 1.1, l.z]} />
+        ))}
+      </RigidBody>
+      {PATH_LANTERNS.map((l, i) => (
+        <group key={i} position={[l.x, 0, l.z]}>
+          <mesh castShadow position={[0, 1.1, 0]}>
+            <cylinderGeometry args={[0.06, 0.08, 2.2, 6]} />
+            <meshStandardMaterial color="#5b4636" />
+          </mesh>
+          <mesh position={[l.x > 0 ? -0.28 : 0.28, 2.15, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.025, 0.025, 0.6, 4]} />
+            <meshStandardMaterial color="#5b4636" />
+          </mesh>
+          <mesh material={mats[i]} position={[l.x > 0 ? -0.5 : 0.5, 1.85, 0]}>
+            <cylinderGeometry args={[0.2, 0.2, 0.42, 8]} />
+          </mesh>
+        </group>
+      ))}
+      <pointLight ref={light} position={[0, 2.4, 18.5]} color="#ff9a3c" intensity={0} distance={16} />
     </group>
   );
 }
@@ -153,8 +223,10 @@ export default function Stupa() {
           <meshStandardMaterial color={GOLD} metalness={0.6} roughness={0.3} />
         </mesh>
       </RigidBody>
+      <CameraBlockers shapes={[{ kind: "cylinder", args: [3.6, 1.1], position: [0, 12.6, 0] }]} />
       <PrayerFlags />
       <Lamps />
+      <PathLanterns />
       <Text
         font="/fonts/unbounded-700.woff"
         fontSize={1.3}

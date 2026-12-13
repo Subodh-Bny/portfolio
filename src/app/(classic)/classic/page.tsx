@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { Link } from "next-view-transitions";
 import { ArrowUpRight } from "lucide-react";
 import HeroWeb from "@/classic/components/home/HeroWeb";
 import SelectedWork from "@/classic/components/home/SelectedWork";
 import NowAndToolkit from "@/classic/components/home/NowAndToolkit";
+
+export const metadata: Metadata = { alternates: { canonical: "/classic" } };
 
 const delay = (i: number) => ({ "--i": i }) as React.CSSProperties;
 

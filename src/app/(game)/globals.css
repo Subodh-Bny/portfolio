@@ -75,6 +75,20 @@ body {
   }
 }
 
+/* In-game "Reduce motion" setting (mirrors the OS preference below). */
+[data-reduce-motion] *,
+[data-reduce-motion] *::before,
+[data-reduce-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 120ms !important;
+}
+
+/* Focus rings need contrast on the light panels: saffron is too pale on paper. */
+.bg-paper :focus-visible {
+  outline-color: var(--color-clay);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

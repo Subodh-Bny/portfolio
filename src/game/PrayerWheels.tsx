@@ -1,12 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { BallCollider, RigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import gsap from "gsap";
 import { PICKUPS } from "./layout";
-import { actions, game } from "./store";
+import { actions, game, useGame } from "./store";
 import { ACTOR_NAMES } from "./refs";
 import { emit } from "./Particles";
 import { sfx } from "./audio";
@@ -18,8 +18,18 @@ function Wheel({ index, pos }: { index: number; pos: [number, number, number] })
   const group = useRef<THREE.Group>(null);
   const drum = useRef<THREE.Group>(null);
   const spin = useRef({ speed: 1.2 });
-  const [gone, setGone] = useState(() => game.get().collected.includes(index));
-  const taken = useRef(gone);
+  const isCollected = useGame((s) => s.collected.includes(index));
+  // True only while the collect animation plays; afterwards a collected wheel is simply not drawn.
+  const [animating, setAnimating] = useState(false);
+  const taken = useRef(isCollected);
+  // A progress reset brings the wheel back.
+  useEffect(() => {
+    taken.current = isCollected;
+    if (!isCollected && group.current) {
+      group.current.scale.setScalar(1);
+      spin.current.speed = 1.2;
+    }
+  }, [isCollected]);
 
   useFrame(({ clock }, dt) => {
     const g = group.current;
@@ -34,6 +44,7 @@ function Wheel({ index, pos }: { index: number; pos: [number, number, number] })
   const collect = () => {
     if (taken.current) return;
     taken.current = true;
+    setAnimating(true);
     const count = game.get().collected.length;
     actions.collect(index);
     sfx.chime(count);
@@ -47,17 +58,17 @@ function Wheel({ index, pos }: { index: number; pos: [number, number, number] })
       }, 250);
     }
     const g = group.current;
-    if (!g) return setGone(true);
+    if (!g) return setAnimating(false);
     // whirl faster, pop up, then shrink away
     gsap.to(spin.current, { speed: 30, duration: 0.5, ease: "power2.in" });
     gsap
-      .timeline({ onComplete: () => setGone(true) })
+      .timeline({ onComplete: () => setAnimating(false) })
       .to(g.scale, { x: 1.5, y: 1.5, z: 1.5, duration: 0.25, ease: "back.out(3)" })
       .to(g.position, { y: pos[1] + 3, duration: 0.6, ease: "power2.in" }, 0.15)
       .to(g.scale, { x: 0, y: 0, z: 0, duration: 0.4, ease: "back.in(2)" }, 0.35);
   };
 
-  if (gone) return null;
+  if (isCollected && !animating) return null;
 
   return (
     <group ref={group} position={pos}>

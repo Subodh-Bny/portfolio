@@ -6,6 +6,7 @@ import { CuboidCollider, CylinderCollider, RigidBody } from "@react-three/rapier
 import * as THREE from "three";
 import gsap from "gsap";
 import Zone from "./Zone";
+import CameraBlockers from "./CameraBlocker";
 import { SPOTS } from "./layout";
 import { actions, game, useGame } from "./store";
 import { rng } from "./Island";
@@ -84,12 +85,13 @@ function Web({ hitAt }: { hitAt: React.RefObject<number> }) {
     const arr = pos.array as Float32Array;
     const t = clock.elapsedTime;
     const since = t - (hitAt.current ?? -99);
-    const amp = since < 6 ? 1.6 * Math.exp(-since * 1.1) : 0;
+    const still = game.get().reduceMotion;
+    const amp = since < 6 ? (still ? 0.5 : 1.6) * Math.exp(-since * 1.1) : 0;
     for (let i = 0; i < pos.count; i++) {
       const r = radial[i];
       if (r < 0) continue;
       const falloff = 1 - r * 0.85;
-      const breeze = Math.sin(t * 1.3 + base[i * 3] * 0.4) * 0.08 * r;
+      const breeze = still ? 0 : Math.sin(t * 1.3 + base[i * 3] * 0.4) * 0.08 * r;
       const ripple = amp * falloff * Math.sin(since * 9 - r * 7);
       arr[i * 3 + 2] = base[i * 3 + 2] + breeze + ripple;
     }
@@ -242,6 +244,7 @@ export default function SpiderWeb() {
           onCollisionEnter={(e) => e.other.rigidBodyObject?.name === "ball" && actions.hitWeb()}
         />
       </RigidBody>
+      <CameraBlockers shapes={[-POST_X, POST_X].map((x) => ({ kind: "ball" as const, args: [2] as [number], position: [x, 10.5, 0] as [number, number, number] }))} />
       <Web hitAt={hitAt} />
       <Spider />
       <Zone id="spider" position={[0, 0, 2.2]} box={[5.5, 2]} onEnter={actions.hitWeb} />
